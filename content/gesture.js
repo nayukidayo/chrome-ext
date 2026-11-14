@@ -7,6 +7,8 @@
  *   上下 → 刷新页面
  *   左   → 后退（上一页）
  *   右   → 前进（下一页）
+ *   上左 → 切换到左边的标签页
+ *   上右 → 切换到右边的标签页
  *   上   → 整个页面滚动到顶部（不处理页面内部的滚动容器）
  *   下   → 整个页面滚动到底部（不处理页面内部的滚动容器）
  *
@@ -81,6 +83,8 @@
     ['82', 'reloadTab'], // 上下：刷新
     ['4', 'goBack'], // 左：后退
     ['6', 'goForward'], // 右：前进
+    ['84', 'switchTabLeft'], // 上左：切换到左边的标签页
+    ['86', 'switchTabRight'], // 上右：切换到右边的标签页
     ['8', 'scrollTop'], // 上：整个页面滚动到顶部
     ['2', 'scrollBottom'] // 下：整个页面滚动到底部
   ]);
@@ -115,7 +119,7 @@
       applyEnabled(changes.gestureEnabled.newValue);
     });
   } catch (error) {
-    console.warn('[gesture] 读取设置失败：', error);
+    console.log('[gesture] 读取设置失败：', error);
   }
 
   /* ==========================================================================
@@ -731,10 +735,10 @@
     try {
       const response = await chrome.runtime.sendMessage({ type: `gesture:${action}` });
       if (response && response.ok === false) {
-        console.warn('[gesture] 手势执行失败：', response.error);
+        console.log('[gesture] 手势执行失败：', response.error);
       }
     } catch (error) {
-      console.warn('[gesture] 手势执行失败：', error);
+      console.log('[gesture] 手势执行失败：', error);
     }
   }
 
@@ -756,7 +760,7 @@
       else if (message?.type === 'gesture:scrollBottom') scrollPageTo('bottom');
     });
   } catch (error) {
-    console.warn('[gesture] 监听后台消息失败：', error);
+    console.log('[gesture] 监听后台消息失败：', error);
   }
 
   /* ==========================================================================

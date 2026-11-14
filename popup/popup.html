@@ -18,37 +18,25 @@
       </div>
 
       <div class="segmented" role="radiogroup" aria-label="代理模式">
-        <button type="button" data-mode="proxy" role="radio" aria-checked="false">代理</button>
+        <button type="button" data-mode="proxy" role="radio" aria-checked="false">系统代理</button>
         <button type="button" data-mode="direct" role="radio" aria-checked="false">直连</button>
       </div>
-
-      <label class="field">
-        <span>代理地址</span>
-        <input
-          id="proxy-server"
-          type="text"
-          spellcheck="false"
-          autocomplete="off"
-          placeholder="http://127.0.0.1:10801"
-        />
-      </label>
 
       <p id="proxy-hint" class="hint">切换后对所有网站生效。</p>
     </section>
 
     <section class="card">
       <div class="card-head">
-        <h2>翻译</h2>
-        <label class="switch" title="启用 / 停用翻译">
-          <input type="checkbox" id="translate-toggle" />
+        <h2>YouTube 字幕翻译</h2>
+        <label class="switch" title="启用 / 停用字幕翻译">
+          <input type="checkbox" id="subtitle-toggle" />
           <span class="slider"></span>
         </label>
       </div>
 
       <p class="hint">
-        在网页中点击 <kbd>右键</kbd> →「<b>翻译</b>」：翻译指针所在段落的译文优先插在段落下方；
-        链接、按钮或显示不开的位置改用气泡。若有选中的文本，则只在悬浮气泡中翻译选中内容。
-        滚动页面或点击别处即消失。
+        进入 YouTube 视频后自动把字幕翻译为<b>简体中文</b>，只显示译文；
+        播放器右下角的「<b>译</b>」按钮可切回原文。
       </p>
 
       <div class="field region">
@@ -97,6 +85,8 @@
         <li><span class="moves"><kbd>↑</kbd><kbd>↓</kbd></span>刷新页面</li>
         <li><span class="moves"><kbd>←</kbd></span>后退（上一页）</li>
         <li><span class="moves"><kbd>→</kbd></span>前进（下一页）</li>
+        <li><span class="moves"><kbd>↑</kbd><kbd>←</kbd></span>切换到左边的标签页</li>
+        <li><span class="moves"><kbd>↑</kbd><kbd>→</kbd></span>切换到右边的标签页</li>
         <li><span class="moves"><kbd>↑</kbd></span>整个页面滚动到顶部</li>
         <li><span class="moves"><kbd>↓</kbd></span>整个页面滚动到底部</li>
       </ul>

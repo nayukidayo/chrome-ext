@@ -3,24 +3,22 @@
 const modeButtons = Array.from(document.querySelectorAll('[data-mode]'));
 const proxyBadge = document.getElementById('proxy-badge');
 const proxyHint = document.getElementById('proxy-hint');
-const proxyServerInput = document.getElementById('proxy-server');
+const subtitleToggle = document.getElementById('subtitle-toggle');
 const apiKeyInputs = [
   { region: 'guangzhou', el: document.getElementById('api-key-guangzhou') },
   { region: 'singapore', el: document.getElementById('api-key-singapore') }
 ];
 const keyHint = document.getElementById('key-hint');
-const translateToggle = document.getElementById('translate-toggle');
 const gestureToggle = document.getElementById('gesture-toggle');
 const versionEl = document.getElementById('version');
 
-const DEFAULT_HINT = '翻译请求已设为直连，代理未启动也能翻译。';
+const DEFAULT_HINT = '系统代理跟随操作系统设置；直连时所有请求都不走代理。';
 const KEY_HINT_DEFAULT = '模型：hy-mt2-lite · 随机选一个地域，失败时自动切另一个';
 const KEY_HINT_EMPTY = '至少填写一个地域的 API Key，否则无法翻译。';
 const KEY_HINT_PARTIAL = '只填了一个地域：另一个地域留空则不参与随机与回退。';
 
 let busy = false;
 let locked = false;
-let lastServer = '';
 
 async function send(message) {
   const response = await chrome.runtime.sendMessage(message);
@@ -35,8 +33,8 @@ function setHint(text, warn = false) {
   proxyHint.classList.toggle('warn', warn);
 }
 
-function renderProxy(proxyState, { syncInput = false } = {}) {
-  const { mode, levelOfControl, server } = proxyState;
+function renderProxy(proxyState) {
+  const { mode, levelOfControl } = proxyState;
 
   for (const button of modeButtons) {
     const active = button.dataset.mode === mode;
@@ -44,13 +42,8 @@ function renderProxy(proxyState, { syncInput = false } = {}) {
     button.setAttribute('aria-checked', String(active));
   }
 
-  proxyBadge.textContent = mode === 'direct' ? '直连' : mode === 'proxy' ? '代理' : '其他';
+  proxyBadge.textContent = mode === 'direct' ? '直连' : mode === 'proxy' ? '系统' : '其他';
   proxyBadge.dataset.state = mode;
-
-  if (server) {
-    lastServer = server;
-    if (syncInput || document.activeElement !== proxyServerInput) proxyServerInput.value = server;
-  }
 
   locked =
     levelOfControl === 'controlled_by_other_extensions' || levelOfControl === 'not_controllable';
@@ -69,7 +62,6 @@ function renderProxy(proxyState, { syncInput = false } = {}) {
   }
 
   for (const button of modeButtons) button.disabled = locked || busy;
-  proxyServerInput.disabled = locked || busy;
 }
 
 async function refreshProxy() {
@@ -98,43 +90,13 @@ async function setProxyMode(mode) {
   }
 }
 
-async function saveProxyServer() {
-  const value = proxyServerInput.value.trim();
-
-  if (!value) {
-    proxyServerInput.value = lastServer;
-    return;
-  }
-  if (value === lastServer) return;
-
-  try {
-    const state = await send({ type: 'proxy:server', server: value });
-    renderProxy(state, { syncInput: true });
-    setHint(`已保存代理地址 ${state.server}`, false);
-  } catch (error) {
-    proxyServerInput.value = lastServer;
-    setHint(error.message, true);
-  }
-}
-
 for (const button of modeButtons) {
   button.addEventListener('click', () => {
     void setProxyMode(button.dataset.mode);
   });
 }
 
-proxyServerInput.addEventListener('change', () => {
-  void saveProxyServer();
-});
-
-proxyServerInput.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') {
-    event.preventDefault();
-    proxyServerInput.blur();
-  }
-});
-
-/* 翻译 API Key */
+/* 字幕翻译 API Key */
 function setKeyHint(text, warn = false) {
   keyHint.textContent = text;
   keyHint.classList.remove('muted');
@@ -220,11 +182,11 @@ function bindToggle(input, key) {
       void chrome.storage.sync.set({ [key]: input.checked });
     });
   } catch (error) {
-    console.warn(`[popup] 读取 ${key} 开关失败：`, error);
+    console.log(`[popup] 读取 ${key} 开关失败：`, error);
   }
 }
 
-bindToggle(translateToggle, 'translateEnabled');
+bindToggle(subtitleToggle, 'subtitleTranslateEnabled');
 bindToggle(gestureToggle, 'gestureEnabled');
 
 versionEl.textContent = `v${chrome.runtime?.getManifest?.()?.version ?? 'dev'}`;
