@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "工具箱：系统代理 + YouTube 字幕翻译 + 鼠标手势",
-  "version": "1.13.0",
-  "description": "在系统代理与直连之间快速切换；自动把 YouTube 字幕翻译为简体中文，并在播放器中切换译文 / 原文；按住右键划动手势可关闭、恢复、刷新、前进后退页面、切换左右标签页，或在整页顶部与底部之间跳转。",
+  "name": "工具箱：代理切换 + YouTube 字幕翻译 + 鼠标手势",
+  "version": "1.14.0",
+  "description": "在本地代理与直连之间快速切换；自动把 YouTube 字幕翻译为简体中文，并在播放器中切换译文 / 原文；按住右键划动手势可关闭、恢复、刷新、前进后退页面、切换左右标签页，或在整页顶部与底部之间跳转。",
   "minimum_chrome_version": "156",
   "permissions": ["proxy", "storage", "sessions"],
   "host_permissions": [

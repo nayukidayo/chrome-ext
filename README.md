@@ -4,7 +4,7 @@ Manifest V3 扩展，包含三个功能位：
 
 | 功能 | 状态 | 说明 |
 | --- | --- | --- |
-| 1. 代理切换 | ✅ | 在「系统代理」与「直连」之间一键切换 |
+| 1. 代理切换 | ✅ | 在「走代理（默认 `http://127.0.0.1:10801`）」与「直连」之间一键切换 |
 | 2. YouTube 字幕翻译 | ✅ | 自动把 YouTube 字幕翻译为简体中文，只显示译文；播放器右下角「译」按钮可切回原文 |
 | 3. 鼠标手势 | ✅ | 按住右键划动：下右关闭页面、左上恢复页面、上下刷新、左后退、右前进、上左/上右切换标签页、上回到顶部、下滚动到底部 |
 
@@ -41,14 +41,16 @@ API Key **不互通**（只能用对应地域的 Key 调用对应地域的地址
 
 ### 1. 代理切换
 
-弹窗中「系统代理 / 直连」二选一，通过 `chrome.proxy.settings` 的 `regular` 作用域生效：
+弹窗中「走代理 / 直连」二选一，通过 `chrome.proxy.settings` 的 `regular` 作用域生效：
 
-- 系统代理：`{ mode: "system" }`，跟随操作系统 / 系统设置里的代理。
+- 走代理：`fixed_servers` + `singleProxy`，默认地址 `http://127.0.0.1:10801`，可在弹窗中修改；
+  只支持 `http` / `https` 两种协议。
 - 直连：`{ mode: "direct" }`，所有请求都不走代理。
 
-扩展不再保存代理地址，也不附带 `bypassList`；请求是否经过代理完全由系统代理配置决定。
+走代理时附带 `bypassList`：TokenHub 翻译接口（`*.tencentmaas.com` / `*.tencentmaas.cn`）与本地地址
+（`localhost`、`127.0.0.1`、`[::1]`、`<local>`）直连，代理未启动时也能正常翻译。
 
-工具栏角标显示当前状态（`系统` / `直连`）。
+工具栏角标显示当前状态（`代理` / `直连`）。
 如果代理设置已被其他扩展或系统策略接管（`levelOfControl` 不是本扩展可控），弹窗会提示并禁用按钮。
 
 ### 2. YouTube 字幕翻译
@@ -138,7 +140,7 @@ Authorization: Bearer <该地域的 key>
 
 | 权限 | 用途 |
 | --- | --- |
-| `proxy` | 切换代理模式（system / direct） |
+| `proxy` | 切换代理模式（fixed_servers / direct） |
 | `storage` | 保存鼠标手势开关、字幕翻译开关与 TokenHub API Key |
 | `sessions` | 恢复最近关闭的标签页（`chrome.sessions`） |
 | `host_permissions`：TokenHub 四个域名 | 后台调用 `hy-mt2-lite` 翻译 |
@@ -161,6 +163,7 @@ icons/                           # 16/32/48/128 图标
 .dev-test/gesture-test.js        # 手势识别回归测试：node .dev-test/gesture-test.js
 .dev-test/subtitle-test.js       # 字幕解析回归测试：node .dev-test/subtitle-test.js
 .dev-test/translate-test.js      # 翻译后台回归测试：node .dev-test/translate-test.js
+.dev-test/proxy-test.js          # 代理配置回归测试：node .dev-test/proxy-test.js
 .dev-test/serve.js               # 临时静态文件服务，便于端到端调试
 ```
 
@@ -176,4 +179,4 @@ icons/                           # 16/32/48/128 图标
 - 自动翻译会消耗 TokenHub 配额：默认只预取约 90 秒、串行请求并复用缓存；可在弹窗或播放器中随时关闭。
 - Chrome 不允许在 `chrome://`、Chrome 应用商店等特权页面注入内容脚本，鼠标手势在这些页面不可用。
 - 手势依赖鼠标事件：触屏、部分仅支持触控笔的设备无法使用；macOS 上右键菜单在按下时就弹出，手势体验可能不完整。
-- 若系统代理需要认证，由操作系统负责输入账号密码。
+- 代理地址默认为 `http://127.0.0.1:10801`，只支持 `http` / `https`（可省略协议，按 `http` 处理）；不支持 socks 与带账号密码的代理。

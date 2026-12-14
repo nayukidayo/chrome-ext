@@ -1,7 +1,7 @@
 /**
  * 后台 Service Worker
  *
- * 1) 代理切换：在「系统代理(system)」与「直连(direct)」之间切换（chrome.proxy）
+ * 1) 代理切换：在「走本地代理(fixed_servers)」与「直连(direct)」之间切换（chrome.proxy）
  * 2) YouTube 字幕翻译：抓取 timedtext，调用 TokenHub hy-mt2-lite 批量翻译
  * 3) 鼠标手势：内容脚本识别手势后，由这里执行关闭 / 恢复 / 刷新 / 前进后退 /
  *    切换左右标签页
@@ -24,10 +24,23 @@ try {
 /**
  * 代理配置
  *
- * 「代理」态直接使用 system 模式：跟随操作系统 / 系统设置里的代理，
- * 不再由扩展保存代理地址，也不带 bypassList。
+ * 使用 fixed_servers + bypassList：system 模式不允许附带绕过列表，
+ * 而翻译请求需要直连 TokenHub，不能依赖代理是否在运行。
  */
+const DEFAULT_PROXY_SERVER = 'http://127.0.0.1:10801';
 const PROXY_MODES = new Set(['proxy', 'direct']);
+const PROXY_SCHEMES = new Set(['http', 'https']);
+const PROXY_DEFAULT_PORTS = { http: 80, https: 443 };
+
+/** 不走代理的主机：TokenHub 翻译接口直连，其余请求走本地代理 */
+const PROXY_BYPASS_LIST = [
+  '*.tencentmaas.com',
+  '*.tencentmaas.cn',
+  'localhost',
+  '127.0.0.1',
+  '[::1]',
+  '<local>'
+];
 
 /* ============================================================================
  * 代理
@@ -53,6 +66,55 @@ function proxyGet(details) {
   });
 }
 
+/** 解析 "http://127.0.0.1:10801" / "127.0.0.1:10801" */
+function parseProxyServer(input) {
+  const raw = String(input ?? '').trim();
+  if (!raw) return null;
+
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `http://${raw}`;
+
+  let url;
+  try {
+    url = new URL(withScheme);
+  } catch {
+    return null;
+  }
+
+  const scheme = url.protocol.slice(0, -1).toLowerCase();
+  if (!PROXY_SCHEMES.has(scheme)) return null;
+  // chrome.proxy 不支持带账号密码的代理
+  if (url.username || url.password) return null;
+
+  let host = url.hostname;
+  if (!host) return null;
+  if (host.startsWith('[') && host.endsWith(']')) host = host.slice(1, -1);
+
+  const port = url.port ? Number(url.port) : PROXY_DEFAULT_PORTS[scheme];
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+
+  return { scheme, host, port };
+}
+
+function formatProxyServer(server) {
+  const host = server.host.includes(':') ? `[${server.host}]` : server.host;
+  return `${server.scheme}://${host}:${server.port}`;
+}
+
+function buildProxyConfig(server) {
+  return {
+    mode: 'fixed_servers',
+    rules: {
+      singleProxy: { scheme: server.scheme, host: server.host, port: server.port },
+      bypassList: PROXY_BYPASS_LIST
+    }
+  };
+}
+
+async function getProxyServer() {
+  const { proxyServer } = await chrome.storage.local.get({ proxyServer: DEFAULT_PROXY_SERVER });
+  return parseProxyServer(proxyServer) || parseProxyServer(DEFAULT_PROXY_SERVER);
+}
+
 async function readProxyState() {
   let settings = null;
   try {
@@ -61,16 +123,19 @@ async function readProxyState() {
     console.log('[proxy] 读取代理设置失败：', error);
   }
 
-  const rawMode = settings?.value?.mode || 'system';
+  const server = await getProxyServer();
+  const rawMode = settings?.value?.mode || 'fixed_servers';
 
   let mode;
   if (rawMode === 'direct') mode = 'direct';
-  else if (rawMode === 'system') mode = 'proxy';
-  else mode = 'other';
+  else if (rawMode === 'fixed_servers') mode = 'proxy';
+  else mode = 'other'; // system / pac_script / auto_detect 等扩展之外的配置
 
   return {
     mode,
     rawMode,
+    server: formatProxyServer(server),
+    bypass: PROXY_BYPASS_LIST,
     levelOfControl: settings?.levelOfControl || 'controllable_by_this_extension'
   };
 }
@@ -78,16 +143,33 @@ async function readProxyState() {
 async function applyProxyMode(mode) {
   if (!PROXY_MODES.has(mode)) throw new Error(`不支持的代理模式：${mode}`);
 
-  await proxySet({ value: { mode: mode === 'direct' ? 'direct' : 'system' }, scope: 'regular' });
+  const config = mode === 'direct' ? { mode: 'direct' } : buildProxyConfig(await getProxyServer());
+
+  await proxySet({ value: config, scope: 'regular' });
   await refreshBadge();
 
+  return readProxyState();
+}
+
+/** 更新代理地址；当前处于「代理」态时立即生效 */
+async function setProxyServer(input) {
+  const server = parseProxyServer(input);
+  if (!server) throw new Error('代理地址格式不正确，示例：http://127.0.0.1:10801');
+
+  await chrome.storage.local.set({ proxyServer: formatProxyServer(server) });
+
+  if ((await readProxyState()).mode === 'proxy') {
+    await proxySet({ value: buildProxyConfig(server), scope: 'regular' });
+  }
+
+  await refreshBadge();
   return readProxyState();
 }
 
 async function refreshBadge() {
   try {
     const { mode } = await readProxyState();
-    const label = mode === 'direct' ? '直连' : mode === 'proxy' ? '系统' : '其他';
+    const label = mode === 'direct' ? '直连' : mode === 'proxy' ? '代理' : '其他';
 
     await chrome.action.setBadgeText({ text: label });
     await chrome.action.setBadgeBackgroundColor({ color: mode === 'direct' ? '#2e7d32' : '#1565c0' });
@@ -670,6 +752,8 @@ async function handleMessage(message, sender) {
       return readProxyState();
     case 'proxy:set':
       return applyProxyMode(message.mode);
+    case 'proxy:server':
+      return setProxyServer(message.server);
     case 'translate:status':
       return readTranslateStatus();
     case 'translate:texts':
@@ -724,11 +808,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 chrome.runtime.onInstalled.addListener((details) => {
   void (async () => {
-    // 首次安装默认使用系统代理；旧版本写入的 fixed_servers 迁移为 system
+    // 首次安装默认走本地代理；旧版本写入的 system 模式迁移为固定代理 + 绕过列表
     const state = await readProxyState();
     const shouldApply =
       details.reason === 'install' ||
-      (details.reason === 'update' && state.rawMode === 'fixed_servers');
+      (details.reason === 'update' && state.rawMode === 'system');
 
     if (shouldApply) {
       await applyProxyMode('proxy').catch((error) =>

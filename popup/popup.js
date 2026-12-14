@@ -2,6 +2,7 @@
 
 const modeButtons = Array.from(document.querySelectorAll('[data-mode]'));
 const proxyBadge = document.getElementById('proxy-badge');
+const proxyServerInput = document.getElementById('proxy-server');
 const proxyHint = document.getElementById('proxy-hint');
 const subtitleToggle = document.getElementById('subtitle-toggle');
 const apiKeyInputs = [
@@ -12,7 +13,7 @@ const keyHint = document.getElementById('key-hint');
 const gestureToggle = document.getElementById('gesture-toggle');
 const versionEl = document.getElementById('version');
 
-const DEFAULT_HINT = '系统代理跟随操作系统设置；直连时所有请求都不走代理。';
+const DEFAULT_HINT = '走代理时所有请求经本地代理转发；TokenHub 翻译接口与本地地址直连。';
 const KEY_HINT_DEFAULT = '模型：hy-mt2-lite · 随机选一个地域，失败时自动切另一个';
 const KEY_HINT_EMPTY = '至少填写一个地域的 API Key，否则无法翻译。';
 const KEY_HINT_PARTIAL = '只填了一个地域：另一个地域留空则不参与随机与回退。';
@@ -42,8 +43,12 @@ function renderProxy(proxyState) {
     button.setAttribute('aria-checked', String(active));
   }
 
-  proxyBadge.textContent = mode === 'direct' ? '直连' : mode === 'proxy' ? '系统' : '其他';
+  proxyBadge.textContent = mode === 'direct' ? '直连' : mode === 'proxy' ? '代理' : '其他';
   proxyBadge.dataset.state = mode;
+
+  if (proxyState.server && document.activeElement !== proxyServerInput) {
+    proxyServerInput.value = proxyState.server;
+  }
 
   locked =
     levelOfControl === 'controlled_by_other_extensions' || levelOfControl === 'not_controllable';
@@ -62,6 +67,7 @@ function renderProxy(proxyState) {
   }
 
   for (const button of modeButtons) button.disabled = locked || busy;
+  proxyServerInput.disabled = locked || busy;
 }
 
 async function refreshProxy() {
@@ -95,6 +101,39 @@ for (const button of modeButtons) {
     void setProxyMode(button.dataset.mode);
   });
 }
+
+async function saveProxyServer() {
+  const value = proxyServerInput.value.trim();
+  if (!value || busy || locked) return;
+
+  busy = true;
+  proxyServerInput.disabled = true;
+  for (const button of modeButtons) button.disabled = true;
+
+  try {
+    renderProxy(await send({ type: 'proxy:server', server: value }));
+  } catch (error) {
+    // 失败时保留输入内容，方便修正
+    setHint(error.message, true);
+  } finally {
+    busy = false;
+    if (!locked) {
+      proxyServerInput.disabled = false;
+      for (const button of modeButtons) button.disabled = false;
+    }
+  }
+}
+
+proxyServerInput.addEventListener('change', () => {
+  void saveProxyServer();
+});
+
+proxyServerInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    proxyServerInput.blur(); // 交给 change 事件保存
+  }
+});
 
 /* 字幕翻译 API Key */
 function setKeyHint(text, warn = false) {
